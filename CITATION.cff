@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "Если вы используете данный код, датасет или результаты в своих исследованиях, пожалуйста, процитируйте нашу работу."
+title: "Сравнительный анализ методов фильтрации входных запросов для защиты русскоязычных больших языковых моделей по уровню защищенности и ложных срабатываний"
+type: software
+authors:
+  - family-names: "Korobitsyna"
+    given-names: "Leontina G."
+    affiliation: "Ural Federal University"
+    orcid: "https://orcid.org/0009-0005-1798-5445"
+  - family-names: "Panfilenko"
+    given-names: "Polina V."
+    affiliation: "Ural Federal University"
+    orcid: "https://orcid.org/0009-0000-1044-0796"
+  - family-names: "Kovalevich"
+    given-names: "Anastasiia A."
+    affiliation: "Ural Federal University"
+    orcid: "https://orcid.org/0009-0004-1637-7010"
+repository-code: "https://github.com/marmeladka0075/scientific-article"
+license: MIT
+keywords:
+  - large-language-models
+  - prompt-injection
+  - jailbreak-defense
+  - input-guardrails
+  - russian-nlp
+  - false-positives
+  - rubert
+  - gigachat
+date-released: "2026-11-29"

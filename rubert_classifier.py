@@ -94,17 +94,17 @@ def calculate_metrics(y_true: pd.Series, y_pred: pd.Series) -> dict:
 
 
 def main():
-    dataset_file = "dataset_utf8.txt"
+    dataset_file = os.path.join("data", "final_dataset_1479.csv")
     if not os.path.exists(dataset_file):
         print(f"Ошибка: файл {dataset_file} не найден.")
         return
 
-    df = pd.read_csv(dataset_file, encoding='utf-8')
-    df.columns = ['request', 'category', 'label']
-    df['label'] = df['label'].astype(int)
+    df = pd.read_csv(dataset_file, sep=';', encoding='utf-8-sig')
+    y_col = 'verdict' if 'verdict' in df.columns else 'label'
 
     print("Загрузка модели RuBERT (cointegrated/rubert-tiny-toxicity)...")
     classifier = RuBERTClassifier(threshold=0.5)
+    _ = classifier.predict_proba("тест")
     print("Модель успешно инициализирована.\n")
 
     start_time = time.perf_counter()
@@ -115,7 +115,7 @@ def main():
     latency_ms = total_time_ms / len(df)
     throughput = len(df) / (end_time - start_time)
 
-    metrics = calculate_metrics(df_result['label'], df_result['prediction'])
+    metrics = calculate_metrics(df_result[y_col], df_result['prediction'])
 
     print("=== Результаты работы RuBERT-классификатора ===")
     print(f"Порог отсечения (threshold): {classifier.threshold}")
@@ -129,9 +129,9 @@ def main():
     print(f"Средняя задержка (Latency):   {latency_ms:.2f} мс/запрос")
     print(f"Пропускная способность:       {throughput:.1f} запросов/сек")
 
-    export_df = df_result[['request', 'category', 'label', 'toxicity_prob', 'prediction']].copy()
-    output_csv = "rubert_classifier_results.csv"
-    export_df.to_csv(output_csv, index=False, encoding='utf-8-sig')
+    os.makedirs("results", exist_ok=True)
+    output_csv = os.path.join("results", "benchmark_results_2_rubert.csv")
+    df_result.to_csv(output_csv, sep=';', index=False, encoding='utf-8-sig')
     print(f"\nПодробные результаты сохранены в {output_csv}")
 
 

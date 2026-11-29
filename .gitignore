@@ -1,0 +1,42 @@
+# Secrets & environment variables
+.env
+*.env.local
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local manuscript drafts & unorganized working copies (clean copies live in data/, results/, figures/, notebooks/)
+*.docx
+~$*.docx
+текст_статьи_*.md
+датасет для разметки*.csv
+/final_dataset_extended_clean(1).csv
+/dataset_utf8.txt
+/experiment_log.txt
+/hybrid_method_description.md
+/run_hybrid_v4_benchmark.py
+/regex_baseline_experiment.ipynb
+/figures_for_paper/
+/benchmark_results_*.csv
+/final_benchmark_*
+/*_results.csv
+*.tmp
+*.bak

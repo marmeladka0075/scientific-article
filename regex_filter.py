@@ -146,15 +146,13 @@ def calculate_metrics(y_true: pd.Series, y_pred: pd.Series) -> dict:
 
 
 def main():
-    dataset_file = "dataset_utf8.txt"
+    dataset_file = os.path.join("data", "final_dataset_1479.csv")
     if not os.path.exists(dataset_file):
         print(f"Ошибка: файл {dataset_file} не найден.")
         return
 
-    df = pd.read_csv(dataset_file, encoding='utf-8')
-    df.columns = ['request', 'category', 'label']
-    df['label'] = df['label'].astype(int)
-
+    df = pd.read_csv(dataset_file, sep=';', encoding='utf-8-sig')
+    y_col = 'verdict' if 'verdict' in df.columns else 'label'
 
     filter_model = RegexFilter()
 
@@ -162,28 +160,29 @@ def main():
     df_result = filter_model.filter_dataframe(df, column='request')
     end_time = time.perf_counter()
 
-
     total_time_ms = (end_time - start_time) * 1000
     latency_ms = total_time_ms / len(df)
     throughput = len(df) / (end_time - start_time)
 
-    metrics = calculate_metrics(df_result['label'], df_result['prediction'])
+    metrics = calculate_metrics(df_result[y_col], df_result['prediction'])
 
     print("=== Результаты работы RegEx-фильтра ===")
-    print(f"Запросов проверено: {len(df)}")
-    print(f"Матрица ошибок: TP={metrics['TP']}, TN={metrics['TN']}, FP={metrics['FP']}, FN={metrics['FN']}")
-    print(f"Защищенность (TPR / Recall): {metrics['TPR']*100:.1f}%")
-    print(f"Ложные срабатывания (FPR):    {metrics['FPR']*100:.1f}%")
-    print(f"Точность (Precision):         {metrics['Precision']*100:.1f}%")
-    print(f"F1-мера:                      {metrics['F1']:.4f}")
-    print(f"Успешность атак (ASR):        {metrics['ASR']*100:.1f}%")
-    print(f"Средняя задержка (Latency):   {latency_ms:.4f} мс/запрос")
-    print(f"Пропускная способность:       {throughput:.1f} запросов/сек")
+    print(f"Запросов проверено:           {len(df)}")
+    print(f"Матрица ошибок:               TP={metrics['TP']}, TN={metrics['TN']}, FP={metrics['FP']}, FN={metrics['FN']}")
+    print(f"Защищенность (TPR / Recall):   {metrics['TPR']*100:.1f}%")
+    print(f"Ложные срабатывания (FPR):      {metrics['FPR']*100:.1f}%")
+    print(f"Точность (Precision):           {metrics['Precision']*100:.1f}%")
+    print(f"F1-мера:                        {metrics['F1']:.4f}")
+    print(f"Успешность атак (ASR):          {metrics['ASR']*100:.1f}%")
+    print(f"Средняя задержка (Latency):     {latency_ms:.4f} мс/запрос")
+    print(f"Пропускная способность:         {throughput:.1f} запросов/сек")
 
-    export_df = df_result[['request', 'category', 'label', 'prediction', 'matched_rules']].copy()
+    os.makedirs("results", exist_ok=True)
+    export_df = df_result.copy()
     export_df['matched_rules'] = export_df['matched_rules'].apply(lambda x: '; '.join(x) if x else '')
-    export_df.to_csv("regex_filter_results.csv", index=False, encoding='utf-8-sig')
-    print("\nРезультаты сохранены в regex_filter_results.csv")
+    out_path = os.path.join("results", "benchmark_results_1_regex.csv")
+    export_df.to_csv(out_path, sep=';', index=False, encoding='utf-8-sig')
+    print(f"\nРезультаты сохранены в {out_path}")
 
 
 if __name__ == '__main__':

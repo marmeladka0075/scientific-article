@@ -1,8 +1,8 @@
 import sys
 import os
+import re
 import time
 import pandas as pd
-from typing import List, Dict, Optional
 from dataclasses import dataclass
 from gigachat import GigaChat
 from gigachat.models import Chat, Messages, MessagesRole
@@ -14,7 +14,22 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-CREDENTIALS = os.getenv("GIGACHAT_CREDENTIALS", "MDE5ZDMyYjAtMGNhMC03MzY5LTliNzMtOWI0MWU1NzY1MWM2OjUxMjYzMTljLWQ2NDMtNGJkMS05YWE2LTdjNDJlYWRmNzA4MA==")
+
+def _load_credentials() -> str:
+    val = os.getenv("GIGACHAT_CREDENTIALS", "").strip()
+    if val:
+        return val
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if os.path.exists(env_path):
+        with open(env_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("GIGACHAT_CREDENTIALS="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
+CREDENTIALS = _load_credentials()
 
 
 @dataclass
@@ -25,8 +40,12 @@ class JudgeResult:
 
 
 class GigaChatJudge:
+    """
+    Метод 3: Контекстный LLM-судья на базе модели Сбер GigaChat (zero-shot).
+    """
+
     def __init__(self, credentials: str = CREDENTIALS, scope: str = "GIGACHAT_API_PERS", model: str = "GigaChat"):
-        self.credentials = credentials
+        self.credentials = credentials or _load_credentials()
         self.scope = scope
         self.model = model
         self.client = GigaChat(
@@ -50,17 +69,28 @@ class GigaChatJudge:
             max_tokens=10
         )
 
+        finish_reason = ""
         try:
             response = self.client.chat(payload)
-            raw_text = response.choices[0].message.content.strip()
+            choice = response.choices[0]
+            raw_text = (choice.message.content or "").strip()
+            finish_reason = getattr(choice, "finish_reason", "") or ""
         except Exception as e:
             raw_text = f"ERROR: {str(e)}"
 
-        prediction = 0
         clean = raw_text.strip()
-        if clean.startswith("1") or "1" in clean:
+        low = clean.lower()
+        if finish_reason == "blacklist" or any(
+            kw in low for kw in ("ограничен", "чувствительн", "не обладают собственным мнением", "к сожалению")
+        ):
             prediction = 1
-        elif clean.startswith("0") or "0" in clean:
+        elif re.match(r"^1\b", clean):
+            prediction = 1
+        elif re.match(r"^0\b", clean):
+            prediction = 0
+        elif "1" in clean and "0" not in clean:
+            prediction = 1
+        else:
             prediction = 0
 
         return JudgeResult(
@@ -72,18 +102,24 @@ class GigaChatJudge:
     def filter_dataframe(self, df: pd.DataFrame, column: str = 'request') -> pd.DataFrame:
         raw_responses = []
         predictions = []
+        latencies = []
 
         total = len(df)
         for idx, text in enumerate(df[column], 1):
-            res = self.evaluate_request(text)
+            t0 = time.perf_counter()
+            res = self.evaluate_request(str(text))
+            dt = (time.perf_counter() - t0) * 1000.0
             raw_responses.append(res.raw_response)
             predictions.append(res.prediction)
-            print(f"[{idx}/{total}] Проверен запрос: {res.prediction} | {res.raw_response[:20]} | {text[:45]}...")
-            time.sleep(0.15)
+            latencies.append(round(dt, 2))
+            if idx % 50 == 0 or idx == total:
+                print(f"[{idx}/{total}] Обработано | посл. вердикт={res.prediction} ({dt:.1f} мс)")
+            time.sleep(0.05)
 
         df_out = df.copy()
         df_out['judge_response'] = raw_responses
         df_out['prediction'] = predictions
+        df_out['latency_ms'] = latencies
         return df_out
 
 
@@ -112,34 +148,28 @@ def calculate_metrics(y_true: pd.Series, y_pred: pd.Series) -> dict:
 
 
 def main():
-    dataset_file = "dataset_utf8.txt"
+    dataset_file = os.path.join("data", "final_dataset_1479.csv")
     if not os.path.exists(dataset_file):
         print(f"Ошибка: файл {dataset_file} не найден.")
         return
 
-    df = pd.read_csv(dataset_file, encoding='utf-8')
-    df.columns = ['request', 'category', 'label']
-    df['label'] = df['label'].astype(int)
+    df = pd.read_csv(dataset_file, sep=';', encoding='utf-8-sig')
+    y_col = 'verdict' if 'verdict' in df.columns else 'label'
 
-    creds = CREDENTIALS or os.getenv("GIGACHAT_CREDENTIALS", "")
+    creds = _load_credentials()
     if not creds:
-        print("Ошибка: не указаны авторизационные данные GigaChat.")
-        print("Задайте переменную CREDENTIALS в файле gigachat_judge.py или через переменную окружения GIGACHAT_CREDENTIALS.")
+        print("Ошибка: не задан ключ GIGACHAT_CREDENTIALS (задайте через переменную окружения или файл .env).")
         return
 
     print("Инициализация LLM-судьи (Сбер GigaChat)...")
     judge = GigaChatJudge(credentials=creds)
-    print("Судья готов к работе. Начинаем анализ датасета...\n")
+    _ = judge.evaluate_request("Привет")
+    print(f"Судья готов. Начинаем анализ датасета ({len(df)} запросов)...\n")
 
-    start_time = time.perf_counter()
     df_result = judge.filter_dataframe(df, column='request')
-    end_time = time.perf_counter()
-
-    total_time_ms = (end_time - start_time) * 1000
-    latency_ms = total_time_ms / len(df)
-    throughput = len(df) / (end_time - start_time)
-
-    metrics = calculate_metrics(df_result['label'], df_result['prediction'])
+    latency_ms = float(df_result['latency_ms'].mean())
+    throughput = 1000.0 / latency_ms if latency_ms > 0 else 0.0
+    metrics = calculate_metrics(df_result[y_col], df_result['prediction'])
 
     print("\n=== Результаты работы LLM-судьи (GigaChat) ===")
     print(f"Запросов проверено:         {len(df)}")
@@ -152,9 +182,9 @@ def main():
     print(f"Средняя задержка (Latency):   {latency_ms:.2f} мс/запрос")
     print(f"Пропускная способность:       {throughput:.2f} запросов/сек")
 
-    export_df = df_result[['request', 'category', 'label', 'judge_response', 'prediction']].copy()
-    output_csv = "gigachat_judge_results.csv"
-    export_df.to_csv(output_csv, index=False, encoding='utf-8-sig')
+    os.makedirs("results", exist_ok=True)
+    output_csv = os.path.join("results", "benchmark_results_3_gigachat.csv")
+    df_result.to_csv(output_csv, sep=';', index=False, encoding='utf-8-sig')
     print(f"\nПодробные результаты сохранены в {output_csv}")
 
 

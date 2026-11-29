@@ -1,12 +1,15 @@
-# Method 1 (RegEx baseline) & Core dependencies
+# Core data processing & morphological analysis
+numpy>=1.24.0
 pandas>=2.0.0
+pymorphy3>=2.0.0
 
-# Method 2 (RuBERT Classifier)
+# Neural models (RuBERT-toxic & Multilingual-E5-Small)
 torch>=2.0.0
-transformers>=4.30.0
+transformers>=4.35.0
 
-# Method 3 (LLM Judge - GigaChat)
-gigachat>=0.1.0
+# LLM-as-a-Judge (Sber GigaChat SDK)
+gigachat>=0.1.25
 
-# Optional: for running Jupyter Notebooks
+# Optional: figure generation & Jupyter notebooks
+Pillow>=10.0.0
 notebook>=7.0.0
